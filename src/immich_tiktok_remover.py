@@ -18,7 +18,7 @@ import click
 from dotenv import dotenv_values
 
 from image_verification import processVideo, verifyVideoNameAndDate
-from immich import pingServer, getAllAssets, serveVideo, trashVideo, archiveVideo, getVideoAdditionalData
+from immich import pingServer, getAllAssets, serveVideo, trashVideo, archiveVideo, getVideoAdditionalData, tagVideo
 from python_params import get_config_params
 from first_time_run import firstIntroductionLines, firstTimeRunning
 
@@ -101,7 +101,13 @@ def ping(config):
     "--tag",
     default=None,
     envvar="TAG",
-    help="Tag found videos with this tag name. Can provide a UUID",
+    help="Tag found videos with this tag. Expects a UUID",
+)
+@click.option(
+    "--trash",
+    is_flag=True,
+    envvar="TRASH",
+    help="Trash videos instead of archiving/tagging them.",
 )
 def main(debug, **kwargs):
     # Get the configuration parameters
@@ -154,10 +160,15 @@ def main(debug, **kwargs):
                 totalTikTokFileSize += int(videoData.get("exifInfo").get("fileSizeInByte"))
 
                 click.echo(f"{videoData.get('originalFileName')} detected as a TikTok video.")
+
+                # we can still tag and archived video so run this first
+                if config["tag"] is not None:
+                    tagVideo(videoId, config["tag"])
                 if config["archiveVideos"]:
-                    archiveVideo(videoId)
-                else:
-                    trashVideo(videoId)
+                    archiveVideo(config, videoId)
+                if config["trashVideos"]:
+                    trashVideo(config, videoId)
+
                 continue
             elif is_tiktok == 0 and config["outputAllVideos"]:
                 click.echo(f"{video.get('originalFileName')} is not a TikTok video.")

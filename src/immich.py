@@ -139,15 +139,44 @@ def trashVideo(config, vid: str):
     if response.status_code == 204:
         click.echo("Successfully trashed video.")
     else:
-        print("Error while trying to trash video: ", response.text)
-        print("\n If this error persists, please check .env file for correct URL and API key.\n")
+        click.echo("Error while trying to trash video: ", response.text)
+        click.echo("\n If this error persists, please check .env file for correct URL and API key.\n")
 
 
-def archiveVideo(vid: str):
+def tagVideo(config, vid: str):
+    url = config.get("DOMAIN") + "api/tags/" + config["tag"] + "/assets"
+    API_KEY = config.get("API_KEY")
+
+    payload = {
+        "ids": [vid],
+    }
+    headers = {
+        'x-api-key': API_KEY,
+        'Content-Type': 'application/json',
+    }
+
+    # Convert payload to JSON
+    json_payload = json.dumps(payload)
+    response = requests.request("PUT", url, headers=headers, data=json_payload)
+
+    if response.status_code == 200:
+        try:
+            d = response.json()
+            if d.get("success"):
+                click.echo("Successfully tagged video.")
+            else:
+                click.echo(f"Error while trying to tag video: {d.get('error')}")
+        except:
+            click.echo(f"Error while trying to tag video: {response.text}")
+    else:
+        click.echo(f"Error while trying to archive video: {response.text}")
+        click.echo("\n If this error persists, please check .env file for correct URL and API key.\n")
+
+
+def archiveVideo(config, vid: str):
     """
     Archive a video based on the provided ID.
     """
-    config = dotenv_values(".env")
     url = config.get("DOMAIN") + "api/assets"
     API_KEY = config.get("API_KEY")
 

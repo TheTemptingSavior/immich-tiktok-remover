@@ -13,10 +13,12 @@ def get_config_params(data: dict):
         "fileCreatedAfter": 1472688000,  # 1472688000 is the timestamp for September 1, 2016
         "textToCheckFor": "TikTok",
         "tag": None,
+        "trashVideos": False,
     }
 
     config_params["outputAllVideos"] = data["output_all"]
     config_params["archiveVideos"] = data["archive"]
+    config_params["trashVideos"] = data["trash"]
     if data["search_archived"] is True:
         if config_params["archiveVideos"]:
             raise RuntimeError("Cannot use --archive and --search-archived flags together.")
@@ -29,5 +31,10 @@ def get_config_params(data: dict):
     config_params["fileCreatedAfter"] = data["file_created_after"]
     config_params["textToCheckFor"] = data["text_to_check"]
     config_params["tag"] = data["tag"]
+
+    if config_params["trash"] and config_params["archiveVideos"]:
+        raise RuntimeError("Cannot use --archive and --trash flags together.")
+    if config_params["trash"] and config_params["tag"]:
+        raise RuntimeError("Cannot use --tag and --trash flags together.")
 
     return config_params
