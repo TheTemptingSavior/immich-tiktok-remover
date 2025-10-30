@@ -4,16 +4,13 @@ Holds the logic for interacting with the Immich API.
 
 import requests
 import json
-from dotenv import dotenv_values
-from python_params import get_config_params
+import click
 
-params = get_config_params()
 
-def pingServer():
+def pingServer(config):
     """
     Ping the server to check if it's reachable.
     """
-    config = dotenv_values(".env")
     url = config.get("DOMAIN") + "api/server-info/ping"
     API_KEY = config.get("API_KEY")
 
@@ -29,12 +26,12 @@ def pingServer():
         return True
     return False
 
-def getAllAssets():
+
+def getAllAssets(config):
     """
     Retrieve all assets from the server with paginated requests.
     """
-    config = dotenv_values(".env")
-    searchArchived = params["searchArchived"]
+    searchArchived = config["searchArchived"]
 
     url = config.get("DOMAIN") + "api/search/metadata"
     API_KEY = config.get("API_KEY")
@@ -67,18 +64,17 @@ def getAllAssets():
             all_assets.extend(items)
             next_page = assets.get("nextPage")
         else:
-            print("Error while trying to connect to Immich:", response.text)
+            click.echo(f"Error while trying to connect to Immich: {response.text}")
             break
 
     return all_assets
 
 
-def serveVideo(id: str):
+def serveVideo(config, vid: str):
     """
     Serve video content based on the provided ID.
     """
-    config = dotenv_values(".env")
-    url = config.get("DOMAIN") + "api/assets/" + id + "/video/playback"
+    url = config.get("DOMAIN") + "api/assets/" + vid + "/video/playback"
     API_KEY = config.get("API_KEY")
 
     payload = {}
@@ -92,14 +88,15 @@ def serveVideo(id: str):
     if response.status_code == 200:
         return response.content
     else:
-        print("Error while trying to serve video:", response.text)
+        click.echo("Error while trying to serve video:", response.text)
+        return None
 
-def getVideoAdditionalData(id: str):
+
+def getVideoAdditionalData(config, vid: str):
     """
     Get additional data about video
     """
-    config = dotenv_values(".env")
-    url = config.get("DOMAIN") + "api/assets/" + id
+    url = config.get("DOMAIN") + "api/assets/" + vid
     API_KEY = config.get("API_KEY")
 
     payload = {}
@@ -113,19 +110,20 @@ def getVideoAdditionalData(id: str):
     if response.status_code == 200:
         return response.json()
     else:
-        print("Error while trying to get video data:", response.text)
+        click.echo("Error while trying to get video data:", response.text)
+        return None
 
-def trashVideo(id: str):
+
+def trashVideo(config, vid: str):
     """
     Trash a video based on the provided ID.
     """
-    config = dotenv_values(".env")
     url = config.get("DOMAIN") + "api/assets"
     API_KEY = config.get("API_KEY")
 
     payload = {
         "force": False,
-        "ids": [id]
+        "ids": [vid]
     }
     headers = {
         'x-api-key': API_KEY,
@@ -139,12 +137,13 @@ def trashVideo(id: str):
     response = requests.delete(url, headers=headers, data=json_payload)
 
     if response.status_code == 204:
-        print("Successfully trashed video.")
+        click.echo("Successfully trashed video.")
     else:
         print("Error while trying to trash video: ", response.text)
         print("\n If this error persists, please check .env file for correct URL and API key.\n")
 
-def archiveVideo(id: str):
+
+def archiveVideo(vid: str):
     """
     Archive a video based on the provided ID.
     """
@@ -153,8 +152,8 @@ def archiveVideo(id: str):
     API_KEY = config.get("API_KEY")
 
     payload = {
-    "ids": [id],
-    "isArchived": True,
+        "ids": [vid],
+        "isArchived": True,
     }
     headers = {
         'x-api-key': API_KEY,

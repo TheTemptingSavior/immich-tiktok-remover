@@ -1,49 +1,33 @@
-import sys
-
-def get_config_params():
+def get_config_params(data: dict):
     """
     Retrieves configuration parameters based on command-line arguments and default values.
     """
     config_params = {
         "outputAllVideos": False,
         "archiveVideos": False,
-        "avoidImageRecognition": False, # Skips image recognition for archiving/deletion
+        "avoidImageRecognition": False,  # Skips image recognition for archiving/deletion
         "searchArchived": False,
         "fileTypesToCheckFor": ["mp4"], # Default file type for TikTok videos
-        "fileNameLength": 32, # 32 seems to be the length of TikTok video names
+        "fileNameLength": 32,  # 32 seems to be the length of TikTok video names
         "fileNameIsAlumn": True,
-        "fileCreatedAfter": 1472688000, # 1472688000 is the timestamp for September 1, 2016
+        "fileCreatedAfter": 1472688000,  # 1472688000 is the timestamp for September 1, 2016
         "textToCheckFor": "TikTok",
+        "tag": None,
     }
 
-    if "--output-all" in sys.argv:
-        config_params["outputAllVideos"] = True
-    if "--archive" in sys.argv:
-        config_params["archiveVideos"] = True
-    if "--search-archived" in sys.argv:
+    config_params["outputAllVideos"] = data["output_all"]
+    config_params["archiveVideos"] = data["archive"]
+    if data["search_archived"] is True:
+        if config_params["archiveVideos"]:
+            raise RuntimeError("Cannot use --archive and --search-archived flags together.")
         config_params["searchArchived"] = True
         config_params["archiveVideos"] = False
-    if "--avoid-image-recognition" in sys.argv:
-        config_params["avoidImageRecognition"] = True
-    if "--file-types" in sys.argv:
-        config_params["fileTypesToCheckFor"] = []
-        index = sys.argv.index("--file-types") + 1
-        if index < len(sys.argv):
-            file_types = sys.argv[index].split(',')
-            config_params["fileTypesToCheckFor"].extend(file_types)
-    if "--file-name-length" in sys.argv:
-        index = sys.argv.index("--file-name-length") + 1
-        if index < len(sys.argv):
-            config_params["fileNameLength"] = int(sys.argv[index])
-    if "--file-name-is-not-alumn" in sys.argv:
-        config_params["fileNameIsAlumn"] = False
-    if "--file-created-after" in sys.argv:
-        index = sys.argv.index("--file-created-after") + 1
-        if index < len(sys.argv):
-            config_params["fileCreatedAfter"] = int(sys.argv[index])
-    if "--text-to-check" in sys.argv:
-        index = sys.argv.index("--text-to-check") + 1
-        if index < len(sys.argv):
-            config_params["textToCheckFor"] = sys.argv[index]
+    config_params["avoidImageRecognition"] = data["avoid_image_recognition"]
+    config_params["fileTypesToCheckFor"] = data["file_types"].split(",")
+    config_params["fileNameLength"] = data["file_name_length"]
+    config_params["fileNameIsAlumn"] = not data["file_name_is_album"]
+    config_params["fileCreatedAfter"] = data["file_created_after"]
+    config_params["textToCheckFor"] = data["text_to_check"]
+    config_params["tag"] = data["tag"]
 
     return config_params

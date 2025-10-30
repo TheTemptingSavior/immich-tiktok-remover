@@ -2,19 +2,28 @@
 Holds functions that are called when the script is run for the first time.
 """
 
-import sys, os
+import sys
+import os
+import click
 from immich import pingServer
+
 
 def firstIntroductionLines():
     """
     Print introduction lines for the first run of the script.
     """
 
-    print("\nLooks like this is your first time running this script. Let's set up some things.")
-    print("First, we need to set up the configuration file. This file will store your API key and the Immich domain.")
-    print("This file will be stored in the same directory as this script.")
+    click.echo("\nLooks like this is your first time running this script. Let's set up some things.")
+    click.echo(
+        "First, we need to set up the configuration file. This file will store your API key and the Immich domain."
+    )
+    click.echo("This file will be stored in the same directory as this script.")
 
-    print("Don't know where to get a API key? Documentation is here: https://immich.app/docs/features/command-line-interface/#obtain-the-api-key")
+    click.echo(
+        "Don't know where to get a API key? Documentation is here: https://immich.app/docs/features/command-line-"
+        "interface/#obtain-the-api-key"
+    )
+
 
 def askForHttpOrHttps(immich_domain: str):
     """
@@ -22,8 +31,11 @@ def askForHttpOrHttps(immich_domain: str):
     """
 
     while True:
-        print("\nFor domain you entered:", immich_domain)
-        print("Entered domain does not start with http/https. It is needed for archiving/trashing videos to work. Insert 1 for http, 2 for https: ")
+        click.echo(f"\nFor domain you entered: {immich_domain}")
+        click.echo(
+            "Entered domain does not start with http/https. It is needed for archiving/trashing videos to work. Insert "
+            "1 for http, 2 for https: "
+        )
         http_or_https = input()
         match http_or_https:
             case "1":
@@ -38,6 +50,7 @@ def askForHttpOrHttps(immich_domain: str):
 
     return immich_domain
 
+
 def configureImmich():
     """
     Configure Immich settings.
@@ -47,17 +60,15 @@ def configureImmich():
     """
 
     try:
-        env_file = open(".env", "w")
-        env_string = "DOMAIN={}\nAPI_KEY={}".format(os.environ['IMMICH_URL'], os.environ['IMMICH_API'])
-        env_file.write(env_string)
-        env_file.close()
-        return
+        with open(".env", "w") as env_file:
+            env_string = "DOMAIN={}\nAPI_KEY={}".format(os.environ['IMMICH_URL'], os.environ['IMMICH_API'])
+            env_file.write(env_string)
     except:
         pass
 
-    print("\nPlease enter your Immich URL, with http/https and port (e.g. http://192.168.1.4:2283): ")
+    click.echo("\nPlease enter your Immich URL, with http/https and port (e.g. http://192.168.1.4:2283): ")
     immich_domain = input()
-    print("Please enter your Immich API key: ")
+    click.echo("Please enter your Immich API key: ")
     immich_api_key = input()
 
     # Format domain
@@ -76,11 +87,11 @@ def configureImmich():
         for key, value in env_vars.items():
             env_file.write(f"{key}={value}\n")
 
-
-    print("Configuration file has been created successfully.")
+    click.echo("Configuration file has been created successfully.")
     return immich_domain, immich_api_key
 
-def firstTimeRunning():
+
+def firstTimeRunning(config):
     """
     Perform setup and check server connection for first-time run.
 
@@ -91,16 +102,16 @@ def firstTimeRunning():
 
     configureImmich()
 
-    print("\nTrying to ping the server to check if everything is working.")
+    click.echo("\nTrying to ping the server to check if everything is working.")
     try:
-        pingServer()
-        print("Successfully connected to the Immich server. \n")
+        pingServer(config)
+        click.echo("Successfully connected to the Immich server. \n")
     except Exception as e:
-        print("Error while trying to connect to the Immich server: ", e)
+        click.echo("Error while trying to connect to the Immich server: ", e)
         retry = input("Do you want to retry configuration? (yes/no): ")
         if retry.lower() == "yes" or retry.lower() == "y":
             # Retry configuration
-            firstTimeRunning()
+            firstTimeRunning(config)
         else:
-            print("Exiting...")
+            click.echo("Exiting...")
             sys.exit()

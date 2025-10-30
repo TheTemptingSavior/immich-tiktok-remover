@@ -14,85 +14,181 @@ This script performs the following tasks:
 import sys
 import time
 import os
+import click
+from dotenv import dotenv_values
+
 from image_verification import processVideo, verifyVideoNameAndDate
 from immich import pingServer, getAllAssets, serveVideo, trashVideo, archiveVideo, getVideoAdditionalData
 from python_params import get_config_params
 from first_time_run import firstIntroductionLines, firstTimeRunning
 
-# Check if first time running
-if not os.path.isfile('.env'):
-    firstIntroductionLines()
-    firstTimeRunning()
-else:
+
+def load_env(config):
+    # Check if first time running
+    if not os.path.isfile(".env"):
+        firstIntroductionLines()
+        firstTimeRunning(config)
+
+    return dotenv_values(".env")
+
+
+def ping(config):
     # Check if the server is reachable
     try:
-        pingServer()
+        pingServer(config)
+    except:
+        print(
+            "Error while trying to connect to Immich. Maybe delete the .env file from the working directory and run "
+            "script again?"
+        )
+        sys.exit(1)
+
+
+@click.command()
+@click.option("--debug", is_flag=True, help="Enable debug mode.")
+@click.option(
+    "--output-all",
+    is_flag=True,
+    envvar="OUTPUT_ALL",
+    help="Output all videos, including those detected as non-TikTok videos.",
+)
+@click.option(
+    "--archive", is_flag=True, envvar="ARCHIVE", help="Archive videos instead of trashing them."
+)
+@click.option(
+    "--search-archived",
+    is_flag=True,
+    envvar="SEARCH_ARCHIVED",
+    help="Search for archived videos instead of trashed videos.",
+)
+@click.option(
+    "--avoid-image-recognition",
+    is_flag=True,
+    envvar="AVOID_IMAGE_RECOGNITION",
+    help="Avoid image recognition when detecting TikTok videos.",
+)
+@click.option(
+    "--file-types",
+    default="mp4",
+    envvar="FILE_TYPES",
+    help="Comma-separated list of file types to check for when detecting TikTok videos.",
+)
+@click.option(
+    "--file-name-length",
+    default=32,
+    envvar="FILE_NAME_LENGTH",
+    help="Length of the file name to check for when detecting TikTok videos.",
+)
+@click.option(
+    "--file-name-is-album",
+    is_flag=True,
+    envvar="FILE_NAME_IS_ALBUM",
+    help="Whether the file name should contain the word \"album\"."
+)
+@click.option(
+    "--file-created-after",
+    default=1472688000,
+    envvar="FILE_CREATED_AFTER",
+    help="Timestamp for the earliest file creation date to check for when detecting TikTok videos. (September 1, 2016)"
+)
+@click.option(
+    "--text-to-check",
+    default="TikTok",
+    envvar="TEXT_TO_CHECK",
+    help="Text to check for when detecting TikTok videos.",
+)
+@click.option(
+    "--tag",
+    default=None,
+    envvar="TAG",
+    help="Tag found videos with this tag name. Can provide a UUID",
+)
+def main(debug, **kwargs):
+    # Get the configuration parameters
+    try:
+        config = get_config_params(kwargs)
     except Exception as e:
-        print("Error while trying to connect to Immich. Maybe delete the .env file from the working directory and run script again?")
-        sys.exit()
+        click.echo(f"Error while trying to retrieve configuration parameters: {e}")
+        sys.exit(1)
 
-# Get the configuration parameters
-config = get_config_params()
+    if debug:
+        click.echo(f"Configuration parameters: {config}")
 
-detectedTikTokVideos = 0
-noTiktokVideos = 0
-totalTikTokFileSize = 0
-failedVideos = []
+    env = load_env(config)
+    config = {**config, **env}
+    ping(config)
 
-# Start timer for performance measurement
-start_time = time.time()
+    detectedTikTokVideos = 0
+    noTiktokVideos = 0
+    totalTikTokFileSize = 0
+    failedVideos = []
 
-# Get all files from Immich
-print("Getting all video files from Immich...")
-immichVideos = getAllAssets()
+    # Start timer for performance measurement
+    start_time = time.time()
 
-print("Processing videos. This may take a while... \n")
-if not config["outputAllVideos"]:
-    print("Note: Outputting only the filenames of videos detected as TikTok videos. Overridable with --output-all flag. \n")
+    # Get all files from Immich
+    click.echo("Getting all video files from Immich...")
+    immichVideos = getAllAssets(config)
 
-# Process the videos
-for video in immichVideos:
-    videoId = video.get("id")
-    if verifyVideoNameAndDate(video.get("originalFileName"), video.get("fileCreatedAt")):
-        try:
-            is_tiktok = processVideo(serveVideo(videoId))
-        except:
-            is_tiktok = -1
-        if is_tiktok == 1:
-            detectedTikTokVideos += 1
+    click.echo("Processing videos. This may take a while... \n")
+    if not config["outputAllVideos"]:
+        click.echo(
+            "Note: Outputting only the filenames of videos detected as TikTok videos. Overridable with --output-all"
+            " flag. \n"
+        )
 
-            videoData = getVideoAdditionalData(videoId)
-            totalTikTokFileSize += int(videoData.get("exifInfo").get("fileSizeInByte"))
+    # Process the videos
+    for video in immichVideos:
+        videoId = video.get("id")
+        if verifyVideoNameAndDate(config, video.get("originalFileName"), video.get("fileCreatedAt")):
+            try:
+                is_tiktok = processVideo(config, serveVideo(config, videoId))
+            except Exception as e:
+                if debug:
+                    click.echo(f"Error while processing video {videoId}: {e}")
+                is_tiktok = -1
+            if is_tiktok == 1:
+                detectedTikTokVideos += 1
 
-            print(f"{videoData.get('originalFileName')} detected as a TikTok video.")
-            if config["archiveVideos"]:
-                archiveVideo(videoId)
-            else:
-                trashVideo(videoId)
-            continue
-        elif is_tiktok == 0 and config["outputAllVideos"]:
-            print(f"{video.get('originalFileName')} is not a TikTok video.")
-        elif is_tiktok == -1:
-            failedVideos.append(video.get('originalFileName'))
-    noTiktokVideos += 1
+                videoData = getVideoAdditionalData(config, videoId)
+                totalTikTokFileSize += int(videoData.get("exifInfo").get("fileSizeInByte"))
 
-# Output results
-totalTikTokFileSizeMB = totalTikTokFileSize / (1024 ** 2)
-print(f"\n\033[1;32;40mTotal videos: {detectedTikTokVideos + noTiktokVideos}")
-print(f"\033[1;32;40mFrom those, {detectedTikTokVideos} were detected as TikTok videos and {noTiktokVideos} were detected as non-TikTok videos.")
-print(f"\033[1;32;40mTotal file size of TikTok videos: {totalTikTokFileSizeMB:.2f} MB.")
+                click.echo(f"{videoData.get('originalFileName')} detected as a TikTok video.")
+                if config["archiveVideos"]:
+                    archiveVideo(videoId)
+                else:
+                    trashVideo(videoId)
+                continue
+            elif is_tiktok == 0 and config["outputAllVideos"]:
+                click.echo(f"{video.get('originalFileName')} is not a TikTok video.")
+            elif is_tiktok == -1:
+                failedVideos.append(video.get('originalFileName'))
+        noTiktokVideos += 1
 
-# Output failed videos
-if len(failedVideos) > 0:
-    print("\n\033[1;31;40mThe following videos failed to process:")
-    for video in failedVideos:
-        print(video)
-    print("You can trash/archive them manually or try running the script again.\n")
+    # Output results
+    totalTikTokFileSizeMB = totalTikTokFileSize / (1024 ** 2)
+    click.echo(f"\n\033[1;32;40mTotal videos: {detectedTikTokVideos + noTiktokVideos}")
+    click.echo(
+        f"\033[1;32;40mFrom those, {detectedTikTokVideos} were detected as TikTok videos and {noTiktokVideos} were "
+        f"detected as non-TikTok videos."
+    )
+    click.echo(f"\033[1;32;40mTotal file size of TikTok videos: {totalTikTokFileSizeMB:.2f} MB.")
 
-# Calculate elapsed time
-end_time = time.time()
-elapsed_time = (end_time - start_time) / 60
+    # Output failed videos
+    if len(failedVideos) > 0:
+        click.echo("\n\033[1;31;40mThe following videos failed to process:")
+        for video in failedVideos:
+            click.echo(video)
+        click.echo("You can trash/archive them manually or try running the script again.\n")
 
-print("\033[1;32;40m-" * 50)
-print(f"\033[1;32;40mTime taken: {elapsed_time:.0f} minutes")
-print("\033[0m")
+    # Calculate elapsed time
+    end_time = time.time()
+    elapsed_time = (end_time - start_time) / 60
+
+    click.echo("\033[1;32;40m-" * 50)
+    click.echo(f"\033[1;32;40mTime taken: {elapsed_time:.0f} minutes")
+    click.echo("\033[0m")
+
+
+if __name__ == "__main__":
+    main()

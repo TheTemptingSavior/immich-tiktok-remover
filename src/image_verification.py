@@ -3,6 +3,7 @@ This module contains functions to verify if a video contains a TikTok watermark.
 It uses the EasyOCR library to perform OCR on the video frames and check for the watermark.
 """
 
+import click
 import os
 import tempfile
 from datetime import datetime
@@ -10,9 +11,7 @@ from typing import Callable
 import numpy as np
 import easyocr
 from moviepy.editor import VideoFileClip
-from python_params import get_config_params
 
-config = get_config_params()
 
 def getRandomFrame(clip: VideoFileClip):
     """
@@ -22,6 +21,7 @@ def getRandomFrame(clip: VideoFileClip):
     random_time = np.random.uniform(0, duration)  # Generate a random time within the duration
     return clip.get_frame(random_time)  # Extract frame at the random time
 
+
 def getFrameFromEnd(clip: VideoFileClip):
     """
     Returns the frame from the end of the given video clip.
@@ -29,18 +29,20 @@ def getFrameFromEnd(clip: VideoFileClip):
     duration = clip.duration
     return clip.get_frame(duration - 1)  # Extract frame at the specified time
 
+
 def extractFrame(video_path: str, frameFunction: Callable[[VideoFileClip], np.ndarray]):
     """
     Extracts a frame from a video using the provided frame extraction function.
     """
     try:
-        clip = VideoFileClip(video_path)
-        frame = frameFunction(clip)
-        return frame
-    finally:
-        clip.close()
+        with VideoFileClip(video_path) as clip:
+            frame = frameFunction(clip)
+            return frame
+    except:
+        return None
 
-def checkForWatermarkInVideo(frame: np.ndarray):
+
+def checkForWatermarkInVideo(config, frame: np.ndarray):
     """
     Checks if a watermark is present in the given frame using OCR.
     """
@@ -51,7 +53,8 @@ def checkForWatermarkInVideo(frame: np.ndarray):
 
     return False
 
-def verifyVideoNameAndDate(file_name: str, created_at: str):
+
+def verifyVideoNameAndDate(config, file_name: str, created_at: str):
     """
     Verifies the name and creation date of a video file based on configured parameters.
     """
@@ -72,7 +75,8 @@ def verifyVideoNameAndDate(file_name: str, created_at: str):
 
     # Check if file name contains of only letters and numbers
     is_alnum = name_without_extension.isalnum()
-    if config["fileNameIsAlumn"] != False and not is_alnum: return False
+    if config["fileNameIsAlumn"] is not False and not is_alnum:
+        return False
 
     # Check the video creation date
     if config["fileCreatedAfter"] != 0:
@@ -83,24 +87,26 @@ def verifyVideoNameAndDate(file_name: str, created_at: str):
             return False
     return True
 
-def hasTiktokWatermark(video_path: str):
+
+def hasTiktokWatermark(config, video_path: str):
     """
     Checks if a TikTok watermark is present in the given video. 
     Failing to find the watermark in the first frame, it will try a random frame.
     """
     # Extract a single frame from the near end of the video
     frame = extractFrame(video_path, getFrameFromEnd)
-    if checkForWatermarkInVideo(frame):
+    if checkForWatermarkInVideo(config, frame):
         return 1
 
     # If first check failed, redo test but with a random frame now
     frame = extractFrame(video_path, getRandomFrame)
-    if checkForWatermarkInVideo(frame):
+    if checkForWatermarkInVideo(config, frame):
         return 1
 
     return 0
 
-def processVideo(video_content: bytes):
+
+def processVideo(config, video_content: bytes):
     """
     Processes the given video content to determine if it contains a TikTok watermark.
     Failing to process the video will return -1.
@@ -114,9 +120,9 @@ def processVideo(video_content: bytes):
         # is_tiktok would be better as a boolean, might fix in future
         try:
             # Process the video using has_tiktok_watermark function
-            is_tiktok = hasTiktokWatermark(temp_file_path)
+            is_tiktok = hasTiktokWatermark(config, temp_file_path)
         except Exception as e:
-            print("Error processing video:", e)
+            click.echo("Error processing video:", e)
             is_tiktok = -1
 
         # Delete the temporary file
